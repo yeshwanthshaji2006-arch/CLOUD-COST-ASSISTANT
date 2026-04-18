@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Cloud Cost Guard</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        .card {
+    background: #0258b396;
+    padding: 18px;
+    border-radius: 12px;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 0 15px rgba(0,0,0,0.4);
+}
+body {
+    animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+.light {
+    background: #f1f5f9;
+    color: black;
+}
+
+.light .card {
+    background: white;
+    color: black;
+}
+        body {
+            margin: 0;
+            font-family: 'Segoe UI', sans-serif;
+            background: #3b5eb0;
+            color: #e2e8f0;
+        }
+
+        header {
+            padding: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            text-align: center;
+            background: #020617;
+            border-bottom: 1px solid #1e293b;
+        }
+
+        .container {
+            padding: 20px;
+        }
+
+        .section-title {
+            margin: 20px 0 10px;
+            font-size: 18px;
+            color: #94a3b8;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 15px;
+        }
+
+        .card {
+            background: #1e293b;
+            padding: 18px;
+            border-radius: 12px;
+            box-shadow: 0 0 10px rgba(0,0,0,0.2);
+        }
+
+        .card h3 {
+            margin: 0;
+            font-size: 14px;
+            color: #94a3b8;
+        }
+
+        .card p {
+            font-size: 20px;
+            margin: 8px 0 0;
+            font-weight: bold;
+        }
+
+        .danger {
+            color: #ef4444;
+        }
+
+        .safe {
+            color: #22c55e;
+        }
+
+        .badge {
+            display: inline-block;
+            padding: 4px 8px;
+            border-radius: 6px;
+            font-size: 12px;
+            margin-top: 5px;
+        }
+
+        .badge-danger {
+            background: #7f1d1d;
+            color: #fecaca;
+        }
+
+        .badge-safe {
+            background: #052e16;
+            color: #bbf7d0;
+        }
+
+        canvas {
+            margin-top: 20px;
+            background: #1e293b;
+            padding: 10px;
+            border-radius: 12px;
+        }
+
+        .aws-item {
+            margin: 5px 0;
+            font-size: 13px;
+        }
+
+        .recommendation {
+            font-size: 14px;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+🚀 Cloud Cost Guard Dashboard
+</header>
+
+<div class="container">
+
+    <div class="section-title">📊 System Metrics</div>
+    <div class="grid">
+        <div class="card">
+            <h3>Runtime</h3>
+            <p id="runtime">0</p>
+        </div>
+
+        <div class="card">
+            <h3>Idle Time</h3>
+            <p id="idle">0</p>
+        </div>
+
+        <div class="card">
+            <h3>Requests</h3>
+            <p id="requests">0</p>
+        </div>
+
+        <div class="card">
+            <h3>CPU Usage</h3>
+            <p id="cpu">0</p>
+        </div>
+
+        <div class="card">
+            <h3>Cost (₹)</h3>
+            <p id="cost">0</p>
+        </div>
+
+        <div class="card">
+            <h3>Prediction</h3>
+            <p id="prediction">0</p>
+        </div>
+    </div>
+
+    <div class="section-title">☁️ AWS Resources</div>
+    <div class="grid">
+        <div class="card">
+            <h3>Instances</h3>
+            <div id="aws"></div>
+        </div>
+
+        <div class="card">
+            <h3>System Insight</h3>
+            <div id="recommendation" class="recommendation"></div>
+        </div>
+    </div>
+
+    <div class="section-title">📈 Cost Analytics</div>
+    <canvas id="costChart"></canvas>
+
+</div>
+
+<script>
+let chart;
+
+// 🔹 Status
+async function fetchStatus() {
+    const res = await fetch("http://127.0.0.1:3001/status");
+    const data = await res.json();
+
+    document.getElementById("runtime").innerText = data.runtime;
+    document.getElementById("idle").innerText = data.idleTime;
+    document.getElementById("requests").innerText = data.requests;
+    document.getElementById("cpu").innerText = data.cpu;
+    document.getElementById("cost").innerText = data.cost;
+
+    let predicted = (data.cost / data.runtime) * 60;
+    document.getElementById("prediction").innerText = predicted.toFixed(2) + " /min";
+}
+
+// 🔹 AWS
+async function fetchAWS() {
+    const res = await fetch("http://127.0.0.1:3001/aws-instances");
+    const data = await res.json();
+
+    let html = "";
+    let hasRisk = false;
+
+    data.forEach(i => {
+        if (i.state === "running") {
+            html += `<div class="aws-item danger">
+                ${i.id}
+                <div class="badge badge-danger">RUNNING</div>
+            </div>`;
+            hasRisk = true;
+        } else {
+            html += `<div class="aws-item safe">
+                ${i.id}
+                <div class="badge badge-safe">STOPPED</div>
+            </div>`;
+        }
+    });
+
+    if (data.length === 0) {
+        html = `<div class="safe">No instances found</div>`;
+    }
+
+    document.getElementById("aws").innerHTML = html;
+
+    if (hasRisk) {
+        document.getElementById("recommendation").innerHTML =
+            `<span class="danger">⚠️ Running instances detected. Stop unused resources to prevent cost leaks.</span>`;
+    } else {
+        document.getElementById("recommendation").innerHTML =
+            `<span class="safe">✅ All systems optimized. No cost risk detected.</span>`;
+    }
+}
+
+// 🔹 Logs (Graph)
+async function fetchLogs() {
+    try {
+        const res = await fetch("http://127.0.0.1:3001/logs");
+        const logs = await res.json();
+
+        // 🔥 Handle empty data
+        if (!logs || logs.length === 0) {
+            console.log("No log data");
+            return;
+        }
+
+        const labels = logs.map(l => new Date(l.timestamp).toLocaleTimeString());
+        const costs = logs.map(l => l.cost);
+
+        if (chart) chart.destroy();
+
+        chart = new Chart(document.getElementById("costChart"), {
+            type: "line",
+            data: {
+                labels: labels,
+                datasets: [{
+                    label: "Cost Trend (₹)",
+                    data: costs,
+                    borderWidth: 2,
+                    tension: 0.4   // 🔥 smooth line
+                }]
+            }
+        });
+
+    } catch (err) {
+        console.log("Chart error:", err);
+    }
+}
+
+// 🔁 Refresh
+setInterval(() => {
+    fetchStatus();
+    fetchAWS();
+    fetchLogs();
+}, 3000);
+
+</script>
+
+</body>
+</html>

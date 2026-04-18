@@ -1,0 +1,29 @@
+.card {
+    background: #1e293b;
+    padding: 18px;
+    border-radius: 12px;
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 0 15px rgba(0,0,0,0.4);
+}
+
+body {
+    animation: fadeIn 0.5s ease-in;
+}
+
+@keyframes fadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+.light {
+    background: #f1f5f9;
+    color: black;
+}
+
+.light .card {
+    background: white;
+    color: black;
+}
